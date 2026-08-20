@@ -72,6 +72,12 @@
 
         <section class="sidebar-section">
           <h3 class="sidebar-label">Produtos</h3>
+          <button class="btn-sidebar btn-nf" id="btn-nf" onclick="document.getElementById('nf-input').click()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            Importar Nota Fiscal
+          </button>
+          <input type="file" id="nf-input" accept=".pdf,application/pdf" multiple hidden />
+
           <button class="btn-sidebar" onclick="document.getElementById('txt-input').click()">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
             Importar TXT
@@ -126,7 +132,7 @@
         <div id="products-grid" class="products-grid"></div>
         <div id="products-empty" class="empty-state hidden">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          <p>Adicione um arquivo TXT para começar.</p>
+          <p>Importe uma nota fiscal, um arquivo TXT ou cole uma lista para começar.</p>
         </div>
       </main>
     </div>

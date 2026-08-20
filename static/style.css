@@ -290,6 +290,10 @@ button { cursor: pointer; font-family: inherit; border: none; }
 .btn-dupes { color: #b45309; border-color: #d97706; background: #fffbeb; }
 .btn-dupes:hover { background: #fef3c7; }
 
+.btn-nf { color: #047857; border-color: #059669; background: #ecfdf5; font-weight: 600; }
+.btn-nf:hover { background: #d1fae5; }
+.btn-nf:disabled { opacity: .5; cursor: not-allowed; }
+
 .btn-danger {
   background: var(--red);
   color: white;

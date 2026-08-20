@@ -7,6 +7,7 @@ import re
 import sys
 import threading
 import time
+import uuid
 import webbrowser
 from pathlib import Path
 
@@ -28,12 +29,16 @@ from core.project import (
     list_projects,
     save_project,
 )
+from nf_parser import NFeParseError, parse_nfe_pdf
 from product_parser import parse_products, parse_text
 from report.generator import generate_report
 
 PROJECTS_DIR = Path("projects")
 PROJECTS_DIR.mkdir(exist_ok=True)
 Path("output").mkdir(exist_ok=True)
+
+UPLOADS_DIR = Path("output/uploads")
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 _DL_HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
 
@@ -138,10 +143,12 @@ async def add_products_txt(project_id: str, file: UploadFile = File(...)):
     if not project:
         raise HTTPException(404)
 
-    tmp = Path(f"/tmp/virgil_{project_id}.txt")
+    tmp = UPLOADS_DIR / f"txt_{project_id}_{uuid.uuid4().hex[:8]}.txt"
     tmp.write_bytes(await file.read())
-    new_products = parse_products(str(tmp))
-    tmp.unlink(missing_ok=True)
+    try:
+        new_products = parse_products(str(tmp))
+    finally:
+        tmp.unlink(missing_ok=True)
 
     max_num = max((p.number for p in project.products), default=0)
     for np in new_products:
@@ -181,6 +188,80 @@ async def add_products_text(project_id: str, data: dict):
 
     save_project(project)
     return {"added": len(new_products), "total": len(project.products)}
+
+
+async def _read_nfe(project_id: str, file: UploadFile):
+    """Grava o PDF enviado em disco e devolve o DANFE interpretado."""
+    if not (file.filename or "").lower().endswith(".pdf"):
+        raise HTTPException(400, f"'{file.filename}' não é um PDF.")
+
+    tmp = UPLOADS_DIR / f"nfe_{project_id}_{uuid.uuid4().hex[:8]}.pdf"
+    tmp.write_bytes(await file.read())
+    try:
+        return parse_nfe_pdf(str(tmp))
+    except NFeParseError as e:
+        raise HTTPException(400, f"{file.filename}: {e}")
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@app.post("/api/projects/{project_id}/products/preview-nf")
+async def preview_nf(project_id: str, file: UploadFile = File(...)):
+    """Pré-visualiza o conteúdo de uma nota fiscal sem gravar nada no projeto."""
+    doc = await _read_nfe(project_id, file)
+    return {
+        "count": len(doc.products),
+        "company": {"name": doc.company_name, "cnpj": doc.company_cnpj},
+        "nfe": {"number": doc.number, "series": doc.series, "issue_date": doc.issue_date},
+        "preview": [
+            {"number": p.number, "description": p.description[:80], "reference": p.reference}
+            for p in doc.products[:5]
+        ],
+    }
+
+
+@app.post("/api/projects/{project_id}/products/add-nf")
+async def add_products_nf(project_id: str, file: UploadFile = File(...)):
+    """Importa os itens de um DANFE (NF-e em PDF) para o projeto."""
+    project = load_project(project_id)
+    if not project:
+        raise HTTPException(404)
+
+    doc = await _read_nfe(project_id, file)
+
+    max_num = max((p.number for p in project.products), default=0)
+    for np in doc.products:
+        project.products.append(ProductEntry(
+            number=max_num + np.number,
+            description=np.description,
+            reference=np.reference,
+            ncm=np.ncm,
+            cfop=np.cfop,
+            unit=np.unit,
+            quantity=np.quantity,
+            unit_value=np.unit_value,
+            total_value=np.total_value,
+            product_code=np.product_code,
+            source=f"NF-e {doc.number}/{doc.series}" if doc.number else "NF-e",
+        ))
+
+    # Preenche os dados da empresa a partir do emitente, se ainda estiverem vazios.
+    company_filled = False
+    if not project.company.name and doc.company_name:
+        project.company.name = doc.company_name
+        company_filled = True
+    if not project.company.cnpj and doc.company_cnpj:
+        project.company.cnpj = doc.company_cnpj
+        company_filled = True
+
+    save_project(project)
+    return {
+        "added": len(doc.products),
+        "total": len(project.products),
+        "company_filled": company_filled,
+        "company": {"name": project.company.name, "cnpj": project.company.cnpj},
+        "nfe": {"number": doc.number, "series": doc.series, "issue_date": doc.issue_date},
+    }
 
 
 @app.post("/api/projects/{project_id}/products/preview-text")
@@ -369,17 +450,28 @@ def export_pdf(project_id: str):
     except ImportError:
         raise HTTPException(500, "Playwright não instalado. Execute: pip3 install playwright && python3 -m playwright install chromium")
 
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        page = browser.new_page()
-        page.goto(f"file://{html_path}", wait_until="networkidle")
-        page.pdf(
-            path=str(pdf_path),
-            format="A4",
-            print_background=True,
-            margin={"top": "1.2cm", "bottom": "1.2cm", "left": "1cm", "right": "1cm"},
-        )
-        browser.close()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page()
+            page.goto(f"file://{html_path}", wait_until="networkidle")
+            page.pdf(
+                path=str(pdf_path),
+                format="A4",
+                print_background=True,
+                margin={"top": "1.2cm", "bottom": "1.2cm", "left": "1cm", "right": "1cm"},
+            )
+            browser.close()
+    except Exception as e:
+        # O caso mais comum é o pacote Python estar instalado sem o binário do
+        # navegador — a mensagem crua do Playwright vira um 500 ilegível na UI.
+        if "Executable doesn't exist" in str(e):
+            raise HTTPException(
+                500,
+                "Navegador do Playwright não instalado. "
+                "Execute: python3 -m playwright install chromium",
+            )
+        raise HTTPException(500, f"Falha ao gerar o PDF: {e}")
 
     return FileResponse(str(pdf_path), filename=f"relatorio_{safe_name}.pdf", media_type="application/pdf")
 

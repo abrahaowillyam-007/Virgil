@@ -1,10 +1,16 @@
 import json
 import uuid
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, fields
 from datetime import datetime
 from pathlib import Path
 
 PROJECTS_DIR = Path("projects")
+
+
+def _known(cls, data: dict) -> dict:
+    """Filtra chaves desconhecidas — projetos gravados por outra versão do schema."""
+    allowed = {f.name for f in fields(cls)}
+    return {k: v for k, v in data.items() if k in allowed}
 
 
 @dataclass
@@ -22,6 +28,15 @@ class ProductEntry:
     image_path: str = ""
     image_url: str = ""
     custom_image: bool = False
+    # Campos fiscais — preenchidos apenas na importação de nota fiscal.
+    ncm: str = ""
+    cfop: str = ""
+    unit: str = ""
+    quantity: str = ""
+    unit_value: str = ""
+    total_value: str = ""
+    product_code: str = ""
+    source: str = ""
 
 
 @dataclass
@@ -59,8 +74,8 @@ def load_project(project_id: str):
     if not path.exists():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
-    company = CompanyInfo(**data.get("company", {}))
-    products = [ProductEntry(**p) for p in data.get("products", [])]
+    company = CompanyInfo(**_known(CompanyInfo, data.get("company", {})))
+    products = [ProductEntry(**_known(ProductEntry, p)) for p in data.get("products", [])]
     return Project(
         id=data["id"],
         company=company,

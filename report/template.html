@@ -59,20 +59,35 @@
 
     /* ── Grade de produtos ──────────────────────────────── */
     /*
-      A4 útil = 190mm de largura.
-      4 colunas com gap de 3mm.
-      Altura das linhas é automática: cada linha assume a altura
-      do card mais alto nela — todos os cards da linha ficam iguais
-      e o texto é exibido por completo, sem cortes.
+      A4 útil = 190mm de largura, 4 colunas com gap de 3mm.
+
+      Os produtos são agrupados em linhas de 4 no template (filtro `batch`)
+      em vez de fluírem num CSS Grid. O Chrome ignora `break-inside: avoid`
+      em itens de grid — a fragmentação de grid entre páginas é mal suportada
+      e os cards acabavam cortados ao meio na quebra. Uma linha flex é uma
+      caixa de bloco comum, e aí o `break-inside: avoid` é respeitado.
+
+      Cada linha assume a altura do card mais alto (align-items: stretch),
+      então o texto aparece por completo, sem cortes.
     */
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
+    .grid { display: block; }
+
+    .row {
+      display: flex;
       gap: 3mm;
+      margin-bottom: 3mm;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
+
+    .row:last-child { margin-bottom: 0; }
 
     /* ── Card ───────────────────────────────────────────── */
     .card {
+      /* flex-basis 0 + min-width 0 → 4 colunas iguais que não estouram
+         a largura por causa de palavras longas na descrição. */
+      flex: 1 1 0;
+      min-width: 0;
       border: 1px solid #e2e8f0;
       border-radius: 5px;
       overflow: hidden;
@@ -81,6 +96,13 @@
       break-inside: avoid;
       page-break-inside: avoid;
       background: white;
+    }
+
+    /* Completa a última linha para que os cards não estiquem. */
+    .card-filler {
+      flex: 1 1 0;
+      min-width: 0;
+      visibility: hidden;
     }
 
     /* Área da imagem — ocupa 42mm fixos */
@@ -166,11 +188,7 @@
 
       .header { margin-bottom: 16px; }
 
-      .grid {
-        grid-template-columns: repeat(4, 1fr);
-        grid-auto-rows: auto;
-        gap: 12px;
-      }
+      .row { gap: 12px; margin-bottom: 12px; }
 
       .card {
         border-radius: 10px;
@@ -239,7 +257,9 @@
 
   <!-- Grade de produtos -->
   <div class="grid">
-    {% for p in products %}
+    {% for row in products | batch(4) %}
+    <div class="row">
+    {% for p in row %}
     <div class="card">
       <div class="card-img">
         <span class="card-num">#{{ p.number }}</span>
@@ -258,6 +278,9 @@
           <span class="card-ref">Ref: {{ p.reference }}</span>
         {% endif %}
       </div>
+    </div>
+    {% endfor %}
+    {% for _ in range(4 - row | length) %}<div class="card-filler"></div>{% endfor %}
     </div>
     {% endfor %}
   </div>

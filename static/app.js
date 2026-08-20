@@ -286,6 +286,58 @@ document.getElementById('logo-input').addEventListener('change', async function 
   }
 });
 
+/* ── Add products from NF-e (DANFE em PDF) ────────────── */
+document.getElementById('nf-input').addEventListener('change', async function () {
+  const files = Array.from(this.files);
+  this.value = '';
+  if (!files.length) return;
+
+  const btn = document.getElementById('btn-nf');
+  const label = btn.lastChild;
+  btn.disabled = true;
+  label.textContent = ' Lendo nota fiscal...';
+
+  let totalAdded = 0;
+  let companyFilled = false;
+  const errors = [];
+
+  for (const file of files) {
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const res = await api.post(`/api/projects/${currentProjectId}/products/add-nf`, fd);
+      totalAdded += res.added;
+      if (res.company_filled) {
+        document.getElementById('field-name').value = res.company.name;
+        document.getElementById('field-cnpj').value = res.company.cnpj;
+        document.getElementById('editor-title').textContent = res.company.name || 'Sem nome';
+        companyFilled = true;
+      }
+    } catch (e) {
+      errors.push(`${file.name}: ${e.message}`);
+    }
+  }
+
+  btn.disabled = false;
+  label.textContent = ' Importar Nota Fiscal';
+
+  currentProject = await api.get(`/api/projects/${currentProjectId}`);
+  renderProducts();
+  updateStats();
+
+  if (errors.length) {
+    toast(errors[0], 'error');
+  } else if (totalAdded > 0) {
+    toast(
+      `${totalAdded} produto(s) importado(s) da nota fiscal` +
+      (companyFilled ? ' — dados da empresa preenchidos.' : '!'),
+      'success'
+    );
+  } else {
+    toast('Nenhum produto encontrado na nota fiscal.', 'error');
+  }
+});
+
 /* ── Add products from TXT ────────────────────────────── */
 document.getElementById('txt-input').addEventListener('change', async function () {
   const files = Array.from(this.files);

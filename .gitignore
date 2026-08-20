@@ -18,6 +18,10 @@ output/
 # Projetos salvos (dados do usuário)
 projects/
 
+# Notas fiscais de exemplo (contêm dados reais de empresas)
+Input exemple/
+*.pdf
+
 # macOS
 .DS_Store
 .AppleDouble

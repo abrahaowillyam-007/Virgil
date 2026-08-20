@@ -1,7 +1,20 @@
 """Search agent: finds the best product image using DuckDuckGo Images."""
 
-import time
-from duckduckgo_search import DDGS
+# O pacote `duckduckgo-search` foi renomeado para `ddgs`. As versões antigas
+# falham com "403 Ratelimit" em toda requisição — o DuckDuckGo mudou o
+# protocolo anti-bot e o cliente velho não acompanha. Preferimos `ddgs` e
+# mantemos o antigo apenas como fallback.
+try:
+    from ddgs import DDGS
+
+    _NEW_API = True
+except ImportError:  # pragma: no cover
+    from duckduckgo_search import DDGS
+
+    _NEW_API = False
+
+# Região usada na busca — produtos importados são catalogados no varejo BR.
+_REGION = "br-pt"
 
 
 # Keywords added to the query to bias toward clean product photos
@@ -29,17 +42,25 @@ def build_query(description: str, reference: str = "") -> str:
     return f"{short} {_QUERY_SUFFIX}"
 
 
+def _images(query: str, max_results: int) -> list:
+    """Consulta o DuckDuckGo Images, abstraindo a diferença entre as duas APIs."""
+    if _NEW_API:
+        return DDGS().images(
+            query,
+            region=_REGION,
+            safesearch="moderate",
+            max_results=max_results,
+        )
+    with DDGS() as ddgs:
+        return list(ddgs.images(query, max_results=max_results, safesearch="moderate"))
+
+
 def search_product_image(description: str, reference: str = "", max_results: int = 10):
     """Return the best image URL found for the product, or None."""
     query = build_query(description, reference)
 
     try:
-        with DDGS() as ddgs:
-            results = list(ddgs.images(
-                query,
-                max_results=max_results,
-                safesearch="moderate",
-            ))
+        results = _images(query, max_results)
     except Exception as exc:
         print(f"  [search] Error for '{query[:40]}...': {exc}")
         return None
